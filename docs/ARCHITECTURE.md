@@ -277,7 +277,8 @@ Initial route groups (exact paths may be refined during implementation):
 
 | Area | Example routes |
 |---|---|
-| Public | `GET /`, `GET /health` |
+| Public | `GET /`, `GET /health/live`, `GET /health/ready`, `GET /static/*` |
+| Operations | `GET /metrics` (only when enabled; not for public access) |
 | Authentication | `GET/POST /login`, `POST /logout` |
 | Member | `GET /timetable`, `GET /my-bookings`, `POST /sessions/{id}/book`, `POST /bookings/{id}/cancel` |
 | Trainer | `GET /trainer/sessions`, `GET /trainer/sessions/{id}/attendance`, `POST /trainer/bookings/{id}/attendance` |
@@ -297,7 +298,7 @@ gym-booking/
 ├── .gitignore
 ├── .env.example
 ├── migrations/
-├── assets/
+├── static/
 │   ├── css/
 │   └── js/
 ├── templates/
@@ -327,6 +328,12 @@ gym-booking/
 └── tests/
 ```
 
+Feature routing: each feature is a module under `src/web/` with its handlers and a `routes()` function returning its own `Router<AppState>`. `src/web/router.rs` merges them into the root router and applies the shared middleware from `src/web/middleware/`. Middleware needed by one feature only is attached inside that feature's `routes()` with `route_layer(middleware!(...))`.
+
+Errors: every error type is defined in `src/error.rs`, with detailed messages for logs. `src/web/error.rs` alone decides the status and the general wording a client sees. Never send an error's own text to a client.
+
+Static files live in `static/` (ADR-0003).
+
 Create modules when they have a real responsibility; do not create empty abstractions merely to match this tree.
 
 ## 10. Initial technology choices
@@ -345,6 +352,7 @@ Create modules when they have a real responsibility; do not create empty abstrac
 | Date and timezone | Jiff (Chrono and chrono-tz rejected in dependency review: unmaintained) |
 | Metrics | prometheus |
 | Structured logs | tracing |
+| Error definitions | thiserror |
 | Secure randomness | OS-backed cryptographic randomness |
 
 Use established, maintained crates and review their transitive dependencies. Do not add Redis, a frontend framework, a message broker, or microservices for this scope.

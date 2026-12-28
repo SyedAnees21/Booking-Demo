@@ -1,19 +1,19 @@
 //! SQLite connection pool, schema migrations and transaction entry points.
 
 use std::{
-    error::Error,
-    fmt,
     fs::{self, OpenOptions},
     io,
-    path::{Path, PathBuf},
+    path::Path,
     time::Duration,
 };
 
 use sqlx::{
     Sqlite, SqlitePool, Transaction,
-    migrate::{MigrateError, Migrator},
+    migrate::Migrator,
     sqlite::{SqliteConnectOptions, SqliteJournalMode, SqlitePoolOptions, SqliteSynchronous},
 };
+
+use crate::error::DatabaseError;
 
 const MAX_CONNECTIONS: u32 = 5;
 // Starting a write takes at most (2s + 1s) x 3 attempts + 150ms of delays,
@@ -26,50 +26,6 @@ const BUSY_RETRY_DELAYS: [Duration; 2] = [Duration::from_millis(50), Duration::f
 const SQLITE_BUSY: i32 = 5;
 
 static MIGRATOR: Migrator = sqlx::migrate!();
-
-#[derive(Debug)]
-pub enum DatabaseError {
-    AlreadyExists(PathBuf),
-    Missing(PathBuf),
-    NotInitialised(PathBuf),
-    CreateFile(PathBuf, io::Error),
-    Connect(sqlx::Error),
-    Migrate(MigrateError),
-}
-
-impl fmt::Display for DatabaseError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::AlreadyExists(path) => write!(f, "{} already exists", path.display()),
-            Self::Missing(path) => write!(
-                f,
-                "database {} does not exist; check the path, or run `init-db` for a new installation",
-                path.display()
-            ),
-            Self::NotInitialised(path) => write!(
-                f,
-                "{} is not an initialised gym-booking database",
-                path.display()
-            ),
-            Self::CreateFile(path, error) => {
-                write!(f, "cannot create database {}: {error}", path.display())
-            }
-            Self::Connect(error) => write!(f, "cannot open database: {error}"),
-            Self::Migrate(error) => write!(f, "cannot migrate database: {error}"),
-        }
-    }
-}
-
-impl Error for DatabaseError {
-    fn source(&self) -> Option<&(dyn Error + 'static)> {
-        match self {
-            Self::AlreadyExists(_) | Self::Missing(_) | Self::NotInitialised(_) => None,
-            Self::CreateFile(_, error) => Some(error),
-            Self::Connect(error) => Some(error),
-            Self::Migrate(error) => Some(error),
-        }
-    }
-}
 
 /// Cheaply cloneable handle to the application's bounded SQLite pool.
 #[derive(Debug, Clone)]
@@ -157,10 +113,7 @@ impl Database {
     }
 
     async fn migrate(&self) -> Result<(), DatabaseError> {
-        MIGRATOR
-            .run(&self.pool)
-            .await
-            .map_err(DatabaseError::Migrate)
+        Ok(MIGRATOR.run(&self.pool).await?)
     }
 
     async fn has_migration_history(&self) -> Result<bool, DatabaseError> {
@@ -193,7 +146,10 @@ fn is_busy(error: &sqlx::Error) -> bool {
 fn create_file(path: &Path) -> Result<(), DatabaseError> {
     let failed = |error: io::Error| match error.kind() {
         io::ErrorKind::AlreadyExists => DatabaseError::AlreadyExists(path.to_owned()),
-        _ => DatabaseError::CreateFile(path.to_owned(), error),
+        _ => DatabaseError::CreateFile {
+            path: path.to_owned(),
+            source: error,
+        },
     };
 
     if let Some(parent) = path.parent() {

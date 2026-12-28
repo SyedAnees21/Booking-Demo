@@ -120,7 +120,7 @@ cargo run -- init-db
 cargo run
 ```
 
-The database is stored at `data/gym.db`; set `GYM_DATABASE_PATH` to change it. `init-db` never overwrites an existing file. The server applies pending migrations at startup and refuses to start if the database is missing or blank. Back up a database that matters before upgrading.
+Settings come from environment variables. In development they can also go in a `.env` file; see [`.env.example`](.env.example) for the full list. The database is stored at `data/gym.db` unless `GYM_DATABASE_PATH` says otherwise. `init-db` never overwrites an existing file. The server applies pending migrations at startup and refuses to start if the database is missing or blank. Back up a database that matters before upgrading.
 
 ### Deployment
 
@@ -145,6 +145,7 @@ The exact minimum CPU, memory, and storage requirements will be established thro
 
 - `SECURITY.md` — security goals, threat model, and security requirements.
 - `ARCHITECTURE.md` — system architecture, components, data model, and key workflows.
+- `docs/DEPLOYMENT.md` — production settings, logs, metrics, and backups.
 - `docs/adr/` — architecture decision records.
 
 ## Project status

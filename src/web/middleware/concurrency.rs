@@ -9,17 +9,20 @@ use axum::{
 };
 use tokio::sync::Semaphore;
 
-use crate::web::error::AppError;
+use crate::error::{AppError, AppResult};
+
+pub(crate) const MAX_CONCURRENT_REQUESTS: usize = 100;
 
 /// Refuses work over the limit at once: queueing it would only use more memory.
 pub(crate) async fn limit(
     State(slots): State<Arc<Semaphore>>,
     request: Request,
     next: Next,
-) -> Result<Response, AppError> {
+) -> AppResult<Response> {
     let Ok(_slot) = slots.try_acquire() else {
-        tracing::warn!("too many concurrent requests");
-        return Err(AppError::Unavailable);
+        return Err(AppError::Overloaded {
+            limit: MAX_CONCURRENT_REQUESTS,
+        });
     };
     Ok(next.run(request).await)
 }

@@ -1,5 +1,8 @@
-ADR-0002 — Database and Persistence Strategy
-Accepted decision
+# ADR-0002 — Database and Persistence Strategy
+
+- **Status:** Accepted
+- **Date:** 2026-12-28
+- **Decision owners:** Anees and Chat-GPT
 
 1. Decision
 Use SQLite + SQLx.
@@ -19,7 +22,7 @@ SQLite is not inherently insecure. However, it does not encrypt its database fil
 - No multiple application instances.
 - No network filesystem for the live database.
 
-3. Transaction strategy
+1. Transaction strategy
 Booking and cancellation must be transactional.
 
 For booking:
@@ -52,7 +55,7 @@ This must hold even under concurrent booking requests.
 - Test migrations against both fresh and existing databases.
 - Use database constraints for enforceable business invariants.
 
-5. Alternatives
+1. Alternatives
 Option Decision
 SQLite + SQLx Selected
 PostgreSQL Reconsider if deployment becomes multi-instance

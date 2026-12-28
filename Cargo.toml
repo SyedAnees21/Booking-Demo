@@ -17,23 +17,39 @@ tokio = { version = "1.55.1", default-features = false, features = [
     "net",
     "rt-multi-thread",
     "signal",
+    "sync",
     "time",
 ] }
 tower-http = { version = "0.7.1", default-features = false, features = [
+    "catch-panic",
+    "fs",
     "limit",
-    "set-header",
     "timeout",
-    "trace",
 ] }
 
 # Observability. Prometheus defaults are off to avoid the protobuf dependency.
 prometheus = { version = "0.14.0", default-features = false }
 tracing = "0.1.45"
+tracing-appender = "0.2.6"
 tracing-subscriber = { version = "0.3.24", default-features = false, features = [
-    "env-filter",
+    "ansi",
     "fmt",
     "json",
+    "time",
 ] }
+# Tracing's timestamp format only; business time uses jiff.
+time = { version = "0.3.55", default-features = false, features = [
+    "formatting",
+    "macros",
+] }
+# Request correlation IDs only, never session tokens.
+nanoid = "0.5.0"
+
+# Error definitions, all in src/error.rs.
+thiserror = "2.0.24"
+
+# Local development only: `.env` is never read in production.
+dotenvy = "0.15.7"
 
 # Persistence. "sqlite-bundled" rather than "sqlite", which also enables loadable extensions.
 sqlx = { version = "0.9.1", default-features = false, features = [
@@ -62,6 +78,10 @@ jiff = { version = "1.1.1", default-features = false, features = [
 ] }
 
 [dev-dependencies]
+tokio = { version = "1.55.1", default-features = false, features = [
+    "io-util",
+    "test-util",
+] }
 tower = { version = "0.5.3", default-features = false, features = ["util"] }
 
 [lints.rust]

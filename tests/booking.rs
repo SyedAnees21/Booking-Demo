@@ -8,22 +8,18 @@ use std::{path::Path, time::Duration};
 use common::{TestResult, fresh_database_path};
 use fixtures::{FIRST_MEMBER, SESSION, SESSION_START, TRAINER, confirmed, seed};
 use gym_booking::{
-    application::{
-        booking::{BookingError, BookingService, CancellationError},
-        clock::Clock,
-        error::ServiceError,
-    },
-    domain::{
-        booking::{BookingRejection, CancellationRejection},
-        id::{BookingId, MemberId, SessionId},
-    },
+    application::{booking::BookingService, clock::Clock},
+    domain::id::{BookingId, MemberId, SessionId},
+    error::{AppError, AppResult, BookingError, CancellationError},
     infrastructure::database::Database,
 };
-use jiff::Timestamp;
+use jiff::{SignedDuration, Timestamp};
 use sqlx::{Connection, SqliteConnection, sqlite::SqliteConnectOptions};
 use tokio::task::JoinSet;
 
 const DEFAULT_CUTOFF: i64 = 120 * 60;
+const CUTOFF: SignedDuration = SignedDuration::from_secs(DEFAULT_CUTOFF);
+const START: Timestamp = Timestamp::constant(SESSION_START, 0);
 const ALICE: MemberId = MemberId::new(FIRST_MEMBER);
 const BOB: MemberId = MemberId::new(FIRST_MEMBER + 1);
 const YOGA: SessionId = SessionId::new(SESSION);
@@ -46,19 +42,16 @@ fn service_before_start(
     Ok(BookingService::new(database.clone(), FixedClock(now)))
 }
 
-fn assert_booking_rejected(result: Result<BookingId, BookingError>, expected: BookingRejection) {
+fn assert_booking_rejected(result: AppResult<BookingId>, expected: BookingError) {
     match result {
-        Err(ServiceError::Rejected(rejection)) => assert_eq!(rejection, expected),
+        Err(AppError::Booking { reason, .. }) => assert_eq!(reason, expected),
         other => panic!("expected {expected:?}, got {other:?}"),
     }
 }
 
-fn assert_cancellation_rejected(
-    result: Result<(), CancellationError>,
-    expected: CancellationRejection,
-) {
+fn assert_cancellation_rejected(result: AppResult<()>, expected: CancellationError) {
     match result {
-        Err(ServiceError::Rejected(rejection)) => assert_eq!(rejection, expected),
+        Err(AppError::Cancellation { reason, .. }) => assert_eq!(reason, expected),
         other => panic!("expected {expected:?}, got {other:?}"),
     }
 }
@@ -80,7 +73,13 @@ async fn member_can_book_cancel_and_rebook() -> TestResult {
     let service = service_before_start(&database, DEFAULT_CUTOFF + 1)?;
 
     let first = service.book(ALICE, YOGA).await?;
-    assert_booking_rejected(service.book(BOB, YOGA).await, BookingRejection::SessionFull);
+    assert_booking_rejected(
+        service.book(BOB, YOGA).await,
+        BookingError::SessionFull {
+            confirmed: 1,
+            capacity: 1,
+        },
+    );
 
     service.cancel(ALICE, first).await?;
     let second = service.book(ALICE, YOGA).await?;
@@ -108,22 +107,22 @@ async fn booking_enforces_member_and_session_rules() -> TestResult {
     let service = service_before_start(&database, 1)?;
 
     service.book(ALICE, YOGA).await?;
-    assert_booking_rejected(
-        service.book(ALICE, YOGA).await,
-        BookingRejection::AlreadyBooked,
-    );
+    assert_booking_rejected(service.book(ALICE, YOGA).await, BookingError::AlreadyBooked);
     assert_booking_rejected(
         service.book(MemberId::new(TRAINER), YOGA).await,
-        BookingRejection::MemberNotEligible,
+        BookingError::MemberNotEligible,
     );
     assert_booking_rejected(
         service.book(BOB, SessionId::new(999)).await,
-        BookingRejection::SessionNotFound,
+        BookingError::SessionNotFound,
     );
     let at_start = service_before_start(&database, 0)?;
     assert_booking_rejected(
         at_start.book(BOB, YOGA).await,
-        BookingRejection::SessionStarted,
+        BookingError::SessionStarted {
+            starts_at: START,
+            now: START,
+        },
     );
 
     sqlx::query("UPDATE users SET status = 'suspended' WHERE id = ?")
@@ -132,7 +131,7 @@ async fn booking_enforces_member_and_session_rules() -> TestResult {
         .await?;
     assert_booking_rejected(
         service.book(BOB, YOGA).await,
-        BookingRejection::MemberNotEligible,
+        BookingError::MemberNotEligible,
     );
 
     sqlx::query("UPDATE class_sessions SET status = 'cancelled'")
@@ -140,7 +139,7 @@ async fn booking_enforces_member_and_session_rules() -> TestResult {
         .await?;
     assert_booking_rejected(
         service.book(ALICE, YOGA).await,
-        BookingRejection::SessionNotScheduled,
+        BookingError::SessionNotScheduled,
     );
     assert_eq!(confirmed(&database).await?, 1);
     Ok(())
@@ -155,7 +154,11 @@ async fn cancellation_uses_the_configured_cutoff() -> TestResult {
 
     assert_cancellation_rejected(
         at_cutoff.cancel(ALICE, booking).await,
-        CancellationRejection::CutoffPassed,
+        CancellationError::CutoffPassed {
+            starts_at: START,
+            cutoff: CUTOFF,
+            now: START - CUTOFF,
+        },
     );
     assert_eq!(confirmed(&database).await?, 1);
 
@@ -179,7 +182,7 @@ async fn cancellation_enforces_ownership_and_state() -> TestResult {
     for unavailable in [alices, BookingId::new(999)] {
         assert_cancellation_rejected(
             service.cancel(BOB, unavailable).await,
-            CancellationRejection::BookingNotFound,
+            CancellationError::BookingNotFound,
         );
     }
     assert_eq!(confirmed(&database).await?, 2);
@@ -187,7 +190,7 @@ async fn cancellation_enforces_ownership_and_state() -> TestResult {
     service.cancel(ALICE, alices).await?;
     assert_cancellation_rejected(
         service.cancel(ALICE, alices).await,
-        CancellationRejection::AlreadyCancelled,
+        CancellationError::AlreadyCancelled,
     );
 
     sqlx::query("UPDATE class_sessions SET status = 'cancelled'")
@@ -195,7 +198,7 @@ async fn cancellation_enforces_ownership_and_state() -> TestResult {
         .await?;
     assert_cancellation_rejected(
         service.cancel(BOB, bobs).await,
-        CancellationRejection::SessionNotScheduled,
+        CancellationError::SessionNotScheduled,
     );
 
     sqlx::query("UPDATE users SET status = 'suspended' WHERE id = ?")
@@ -204,7 +207,7 @@ async fn cancellation_enforces_ownership_and_state() -> TestResult {
         .await?;
     assert_cancellation_rejected(
         service.cancel(BOB, bobs).await,
-        CancellationRejection::MemberNotEligible,
+        CancellationError::MemberNotEligible,
     );
     Ok(())
 }
@@ -226,7 +229,13 @@ async fn concurrent_members_cannot_overbook() -> TestResult {
     while let Some(result) = attempts.join_next().await {
         match result? {
             Ok(_) => succeeded += 1,
-            rejected => assert_booking_rejected(rejected, BookingRejection::SessionFull),
+            rejected => assert_booking_rejected(
+                rejected,
+                BookingError::SessionFull {
+                    confirmed: CAPACITY,
+                    capacity: CAPACITY,
+                },
+            ),
         }
     }
     assert_eq!(succeeded, CAPACITY);
@@ -250,7 +259,7 @@ async fn repeated_concurrent_requests_take_effect_once() -> TestResult {
     while let Some(result) = bookings.join_next().await {
         match result? {
             Ok(booking) => created.push(booking),
-            rejected => assert_booking_rejected(rejected, BookingRejection::AlreadyBooked),
+            rejected => assert_booking_rejected(rejected, BookingError::AlreadyBooked),
         }
     }
     let [booking] = created[..] else {
@@ -267,7 +276,7 @@ async fn repeated_concurrent_requests_take_effect_once() -> TestResult {
         match result? {
             Ok(()) => cancelled += 1,
             rejected => {
-                assert_cancellation_rejected(rejected, CancellationRejection::AlreadyCancelled);
+                assert_cancellation_rejected(rejected, CancellationError::AlreadyCancelled);
             }
         }
     }
@@ -304,7 +313,10 @@ async fn booking_gives_up_when_the_database_stays_busy() -> TestResult {
 
     let _lock = hold_write_lock(&path).await?;
     let result = tokio::time::timeout(Duration::from_secs(9), service.book(ALICE, YOGA)).await?;
-    assert!(matches!(result, Err(ServiceError::Busy)), "got {result:?}");
+    assert!(
+        matches!(result, Err(AppError::DatabaseBusy(_))),
+        "got {result:?}"
+    );
     assert_eq!(confirmed(&database).await?, 0);
     Ok(())
 }

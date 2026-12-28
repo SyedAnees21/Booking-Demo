@@ -1,7 +1,5 @@
 //! Gives every error response the same safe page, whichever layer produced it.
 
-use std::borrow::Cow;
-
 use askama::Template;
 use axum::{
     extract::Request,
@@ -10,7 +8,7 @@ use axum::{
     response::{Html, IntoResponse, Response},
 };
 
-use crate::web::{error::PublicMessage, middleware::request::RequestId};
+use crate::web::{error::ClientMessage, middleware::request::RequestId};
 
 #[derive(Template)]
 #[template(path = "error.html")]
@@ -22,7 +20,7 @@ struct ErrorPage<'a> {
 }
 
 /// Replaces the body of every error. Text written by Axum or an extractor is
-/// discarded; only a [`PublicMessage`] is shown.
+/// discarded; only a [`ClientMessage`] is shown.
 pub(crate) async fn render(request: Request, next: Next) -> Response {
     let request_id = request.extensions().get::<RequestId>().cloned();
     let response = next.run(request).await;
@@ -34,13 +32,13 @@ pub(crate) async fn render(request: Request, next: Next) -> Response {
     let (mut parts, _) = response.into_parts();
     let message = parts
         .extensions
-        .remove::<PublicMessage>()
-        .map_or(Cow::Borrowed(default_message(status)), |public| public.0);
+        .remove::<ClientMessage>()
+        .map_or(default_message(status), |client| client.0);
     let title = status.canonical_reason().unwrap_or("Error");
     let page = ErrorPage {
         status: status.as_u16(),
         title,
-        message: &message,
+        message,
         request_id: request_id.as_ref().map_or("", RequestId::as_str),
     };
     let body = match page.render() {

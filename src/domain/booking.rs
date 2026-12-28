@@ -1,8 +1,8 @@
 //! Rules deciding whether a member may book a session or cancel a booking.
 
-use std::{error::Error, fmt};
-
 use jiff::{SignedDuration, Timestamp};
+
+use crate::error::{BookingError, CancellationError};
 
 /// What the booking rules need to know about a session, from one member's viewpoint.
 #[derive(Debug, Clone, Copy)]
@@ -14,27 +14,23 @@ pub struct BookableSession {
     pub already_booked: bool,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum BookingRejection {
-    MemberNotEligible,
-    SessionNotFound,
-    SessionNotScheduled,
-    SessionStarted,
-    AlreadyBooked,
-    SessionFull,
-}
-
 impl BookableSession {
     /// Booking is open until the session starts.
-    pub fn check(&self, now: Timestamp) -> Result<(), BookingRejection> {
+    pub fn check(&self, now: Timestamp) -> Result<(), BookingError> {
         if !self.scheduled {
-            Err(BookingRejection::SessionNotScheduled)
+            Err(BookingError::SessionNotScheduled)
         } else if now >= self.starts_at {
-            Err(BookingRejection::SessionStarted)
+            Err(BookingError::SessionStarted {
+                starts_at: self.starts_at,
+                now,
+            })
         } else if self.already_booked {
-            Err(BookingRejection::AlreadyBooked)
+            Err(BookingError::AlreadyBooked)
         } else if self.confirmed_bookings >= self.capacity {
-            Err(BookingRejection::SessionFull)
+            Err(BookingError::SessionFull {
+                confirmed: self.confirmed_bookings,
+                capacity: self.capacity,
+            })
         } else {
             Ok(())
         }
@@ -50,58 +46,24 @@ pub struct CancellableBooking {
     pub cutoff: SignedDuration,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum CancellationRejection {
-    MemberNotEligible,
-    /// Also covers other members' bookings, so their existence is not revealed.
-    BookingNotFound,
-    AlreadyCancelled,
-    SessionNotScheduled,
-    CutoffPassed,
-}
-
 impl CancellableBooking {
     /// Cancellation must happen strictly before the cutoff.
-    pub fn check(&self, now: Timestamp) -> Result<(), CancellationRejection> {
+    pub fn check(&self, now: Timestamp) -> Result<(), CancellationError> {
         if !self.confirmed {
-            Err(CancellationRejection::AlreadyCancelled)
+            Err(CancellationError::AlreadyCancelled)
         } else if !self.session_scheduled {
-            Err(CancellationRejection::SessionNotScheduled)
+            Err(CancellationError::SessionNotScheduled)
         } else if self.session_starts_at.duration_since(now) <= self.cutoff {
-            Err(CancellationRejection::CutoffPassed)
+            Err(CancellationError::CutoffPassed {
+                starts_at: self.session_starts_at,
+                cutoff: self.cutoff,
+                now,
+            })
         } else {
             Ok(())
         }
     }
 }
-
-impl fmt::Display for BookingRejection {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(match self {
-            Self::MemberNotEligible => "only active members can book",
-            Self::SessionNotFound => "session not found",
-            Self::SessionNotScheduled => "session is not open for booking",
-            Self::SessionStarted => "session has already started",
-            Self::AlreadyBooked => "session is already booked",
-            Self::SessionFull => "session is full",
-        })
-    }
-}
-
-impl fmt::Display for CancellationRejection {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(match self {
-            Self::MemberNotEligible => "only active members can cancel",
-            Self::BookingNotFound => "booking not found",
-            Self::AlreadyCancelled => "booking is already cancelled",
-            Self::SessionNotScheduled => "session is no longer scheduled",
-            Self::CutoffPassed => "the cancellation cutoff has passed",
-        })
-    }
-}
-
-impl Error for BookingRejection {}
-impl Error for CancellationRejection {}
 
 #[cfg(test)]
 mod tests {
@@ -134,7 +96,10 @@ mod tests {
         assert_eq!(session().check(START - NANOSECOND), Ok(()));
         assert_eq!(
             session().check(START),
-            Err(BookingRejection::SessionStarted)
+            Err(BookingError::SessionStarted {
+                starts_at: START,
+                now: START
+            })
         );
     }
 
@@ -147,21 +112,24 @@ mod tests {
                     scheduled: false,
                     ..session()
                 },
-                BookingRejection::SessionNotScheduled,
+                BookingError::SessionNotScheduled,
             ),
             (
                 BookableSession {
                     already_booked: true,
                     ..session()
                 },
-                BookingRejection::AlreadyBooked,
+                BookingError::AlreadyBooked,
             ),
             (
                 BookableSession {
                     confirmed_bookings: 2,
                     ..session()
                 },
-                BookingRejection::SessionFull,
+                BookingError::SessionFull {
+                    confirmed: 2,
+                    capacity: 2,
+                },
             ),
         ];
         for (session, rejection) in cases {
@@ -175,7 +143,11 @@ mod tests {
         assert_eq!(booking().check(cutoff - NANOSECOND), Ok(()));
         assert_eq!(
             booking().check(cutoff),
-            Err(CancellationRejection::CutoffPassed)
+            Err(CancellationError::CutoffPassed {
+                starts_at: START,
+                cutoff: booking().cutoff,
+                now: cutoff
+            })
         );
     }
 
@@ -188,7 +160,11 @@ mod tests {
         assert_eq!(booking.check(START - NANOSECOND), Ok(()));
         assert_eq!(
             booking.check(START),
-            Err(CancellationRejection::CutoffPassed)
+            Err(CancellationError::CutoffPassed {
+                starts_at: START,
+                cutoff: SignedDuration::ZERO,
+                now: START
+            })
         );
     }
 
@@ -205,11 +181,11 @@ mod tests {
         };
         assert_eq!(
             cancelled.check(now),
-            Err(CancellationRejection::AlreadyCancelled)
+            Err(CancellationError::AlreadyCancelled)
         );
         assert_eq!(
             session_cancelled.check(now),
-            Err(CancellationRejection::SessionNotScheduled)
+            Err(CancellationError::SessionNotScheduled)
         );
     }
 }

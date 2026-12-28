@@ -1,8 +1,7 @@
 //! Installs the process-wide `tracing` subscriber.
 
 use std::{
-    error::Error,
-    fmt, fs,
+    fs,
     io::{self, IsTerminal},
     panic,
     path::Path,
@@ -12,7 +11,7 @@ use time::{format_description::BorrowedFormatItem, macros::format_description};
 use tracing::{Level, Subscriber, level_filters::LevelFilter};
 use tracing_appender::{
     non_blocking::WorkerGuard,
-    rolling::{InitError, RollingFileAppender, Rotation},
+    rolling::{RollingFileAppender, Rotation},
 };
 use tracing_subscriber::{
     Layer,
@@ -20,10 +19,13 @@ use tracing_subscriber::{
     fmt::{MakeWriter, time::UtcTime},
     layer::SubscriberExt,
     registry::LookupSpan,
-    util::{SubscriberInitExt, TryInitError},
+    util::SubscriberInitExt,
 };
 
-use crate::config::{Config, Environment};
+use crate::{
+    config::{Config, Environment},
+    error::LoggingError,
+};
 
 /// Dependencies that are never logged below WARN: at DEBUG they are noisy and
 /// can print connection details or SQL.
@@ -33,33 +35,6 @@ const RETAINED_LOG_FILES: usize = 14;
 
 const CONSOLE_TIME: &[BorrowedFormatItem<'static>] =
     format_description!("[year repr:last_two]-[month]-[day] [hour]:[minute]:[second]");
-
-#[derive(Debug)]
-pub enum LoggingError {
-    Directory(io::Error),
-    File(InitError),
-    Subscriber(TryInitError),
-}
-
-impl fmt::Display for LoggingError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::Directory(error) => write!(f, "cannot create the log directory: {error}"),
-            Self::File(error) => write!(f, "cannot open the log file: {error}"),
-            Self::Subscriber(error) => write!(f, "cannot install logging: {error}"),
-        }
-    }
-}
-
-impl Error for LoggingError {
-    fn source(&self) -> Option<&(dyn Error + 'static)> {
-        match self {
-            Self::Directory(error) => Some(error),
-            Self::File(error) => Some(error),
-            Self::Subscriber(error) => Some(error),
-        }
-    }
-}
 
 /// Flushes buffered log lines when dropped, so it must live as long as the process.
 #[derive(Debug)]
@@ -76,8 +51,7 @@ pub fn init(config: &Config) -> Result<LogGuard, LoggingError> {
         Environment::Development => {
             tracing_subscriber::registry()
                 .with(console_layer().with_filter(level_filter(level)))
-                .try_init()
-                .map_err(LoggingError::Subscriber)?;
+                .try_init()?;
             None
         }
         Environment::Production => {
@@ -85,8 +59,7 @@ pub fn init(config: &Config) -> Result<LogGuard, LoggingError> {
             tracing_subscriber::registry()
                 .with(json_layer(writer).with_filter(level_filter(level)))
                 .with(console_layer().with_filter(level_filter(level.min(Level::INFO))))
-                .try_init()
-                .map_err(LoggingError::Subscriber)?;
+                .try_init()?;
             Some(guard)
         }
     };
@@ -128,14 +101,17 @@ pub fn level_filter(level: Level) -> Targets {
 }
 
 fn log_file(directory: &Path) -> Result<RollingFileAppender, LoggingError> {
-    fs::create_dir_all(directory).map_err(LoggingError::Directory)?;
-    RollingFileAppender::builder()
+    fs::create_dir_all(directory).map_err(|source| LoggingError::Directory {
+        path: directory.to_owned(),
+        source,
+    })?;
+    let file = RollingFileAppender::builder()
         .rotation(Rotation::DAILY)
         .filename_prefix("gym-booking")
         .filename_suffix("log")
         .max_log_files(RETAINED_LOG_FILES)
-        .build(directory)
-        .map_err(LoggingError::File)
+        .build(directory)?;
+    Ok(file)
 }
 
 /// Reports where a panic happened. Its message is left out: it may quote user data.

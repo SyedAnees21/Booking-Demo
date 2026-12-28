@@ -1,25 +1,35 @@
-use std::{
-    env,
-    error::Error,
-    net::{Ipv4Addr, SocketAddr},
-    process::ExitCode,
-};
+use std::{env, process::ExitCode, time::Duration};
 
 use gym_booking::{
-    config::Config, infrastructure::database::Database, state::AppState, web::router,
+    config::Config,
+    error::StartupError,
+    infrastructure::{
+        database::Database,
+        telemetry::{logging, metrics::Metrics},
+    },
+    server::{self, Shutdown},
+    state::AppState,
+    web,
 };
-use tokio::net::TcpListener;
-use tracing_subscriber::EnvFilter;
+use tokio::{net::TcpListener, time::timeout};
 
-/// Loopback only: production traffic arrives through a local reverse proxy.
-const BIND_ADDR: SocketAddr = SocketAddr::new(std::net::IpAddr::V4(Ipv4Addr::LOCALHOST), 3000);
+/// Slightly longer than the request timeout, so ordinary requests always finish.
+const SHUTDOWN_GRACE: Duration = Duration::from_secs(12);
+const DATABASE_CLOSE_TIMEOUT: Duration = Duration::from_secs(5);
 
 #[tokio::main]
 async fn main() -> ExitCode {
-    let filter = EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info"));
-    tracing_subscriber::fmt().with_env_filter(filter).init();
+    // Logging depends on the configuration, so failures before it go to stderr.
+    let config = match Config::load() {
+        Ok(config) => config,
+        Err(error) => return startup_failure(&error.into()),
+    };
+    let _log_guard = match logging::init(&config) {
+        Ok(guard) => guard,
+        Err(error) => return startup_failure(&error.into()),
+    };
 
-    match run().await {
+    match run(config).await {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
             tracing::error!(%error, "gym-booking failed");
@@ -28,37 +38,52 @@ async fn main() -> ExitCode {
     }
 }
 
-async fn run() -> Result<(), Box<dyn Error>> {
-    let config = Config::from_env()?;
+fn startup_failure(error: &StartupError) -> ExitCode {
+    eprintln!("gym-booking cannot start: {error}");
+    ExitCode::FAILURE
+}
+
+async fn run(config: Config) -> Result<(), StartupError> {
     match env::args().nth(1).as_deref() {
-        None => serve(&config).await,
+        None => serve(config).await,
         Some("init-db") => init_database(&config).await,
-        Some(_) => Err("unknown command; usage: gym-booking [init-db]".into()),
+        Some(_) => Err(StartupError::UnknownCommand),
     }
 }
 
-async fn init_database(config: &Config) -> Result<(), Box<dyn Error>> {
-    let database = Database::create(config.database_path()).await?;
+async fn init_database(config: &Config) -> Result<(), StartupError> {
+    let database = Database::create(&config.database_path).await?;
     database.close().await;
-    tracing::info!(path = %config.database_path().display(), "database created");
+    tracing::info!(path = %config.database_path.display(), "database created");
     Ok(())
 }
 
-async fn serve(config: &Config) -> Result<(), Box<dyn Error>> {
-    let database = Database::open(config.database_path()).await?;
-    let listener = TcpListener::bind(BIND_ADDR).await?;
-    tracing::info!(address = %listener.local_addr()?, "server listening");
-
-    let served = axum::serve(listener, router(AppState::new(database.clone())))
-        .with_graceful_shutdown(shutdown_signal())
-        .await;
-    database.close().await;
-    Ok(served?)
-}
-
-async fn shutdown_signal() {
-    match tokio::signal::ctrl_c().await {
-        Ok(()) => tracing::info!("shutdown requested"),
-        Err(error) => tracing::error!(%error, "cannot listen for shutdown signal; stopping"),
+async fn serve(config: Config) -> Result<(), StartupError> {
+    if !config.static_dir.is_dir() {
+        return Err(StartupError::MissingStaticDir(config.static_dir));
     }
+    let metrics = Metrics::new()?;
+    let database = Database::open(&config.database_path).await?;
+    let address = config.bind_address;
+    let listen_failed = |source| StartupError::Listen { address, source };
+    let listener = TcpListener::bind(address).await.map_err(listen_failed)?;
+    tracing::info!(
+        address = %listener.local_addr().map_err(listen_failed)?,
+        environment = ?config.environment,
+        "server listening"
+    );
+
+    let router = web::router(AppState::new(config, database.clone(), metrics));
+    let served = server::serve(listener, router, server::shutdown_signal(), SHUTDOWN_GRACE).await;
+    if timeout(DATABASE_CLOSE_TIMEOUT, database.close())
+        .await
+        .is_err()
+    {
+        tracing::warn!("database connections were still in use at shutdown");
+    }
+    match served.map_err(StartupError::Serve)? {
+        Shutdown::Drained => tracing::info!("server stopped"),
+        Shutdown::TimedOut => tracing::warn!("server stopped with connections still open"),
+    }
+    Ok(())
 }

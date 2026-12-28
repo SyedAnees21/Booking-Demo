@@ -7,7 +7,7 @@ use std::fs;
 
 use common::{TestResult, fresh_database_path};
 use fixtures::{FIRST_MEMBER, SESSION, TRAINER, confirmed, seed};
-use gym_booking::infrastructure::database::{Database, DatabaseError};
+use gym_booking::{error::DatabaseError, infrastructure::database::Database};
 use sqlx::{SqlitePool, sqlite::SqliteConnectOptions};
 use tokio::task::JoinSet;
 
