@@ -1,0 +1,152 @@
+# Gym Class Booking
+
+A small, secure, single-gym class booking and timetable application built with Rust.
+
+The application gives gym owners a straightforward way to manage classes, recurring schedules, individual sessions, trainers, members, bookings, and attendance. Members can browse the timetable and manage their own bookings. Trainers can view their assigned sessions and record attendance.
+
+The project is intentionally a **single-instance modular monolith**. It aims to be simple to build, operate, audit, and maintain without introducing distributed infrastructure that the initial product does not need.
+
+## Product scope
+
+### Roles
+
+- **Owner**
+  - Create and manage trainer and member accounts.
+  - Manage class definitions, recurring schedules, and individual sessions.
+  - Assign trainers to sessions.
+  - Configure gym settings, including the gym time zone and booking cancellation cutoff.
+  - View and manage bookings and attendance.
+- **Trainer**
+  - View assigned sessions and their attendees.
+  - Mark attendance for sessions they are assigned to.
+- **Member**
+  - View the timetable.
+  - Book an available session and cancel their own booking before the cancellation cutoff.
+  - View their own current and historical bookings.
+
+There is no public self-registration. The owner provisions accounts.
+
+### Sessions and scheduling
+
+- Support both recurring schedules and manually created one-off sessions.
+- Generate dated sessions from recurring schedules over an initial rolling eight-week horizon.
+- Session generation must be idempotent.
+- A generated session is an independent record. Later edits to its recurring schedule must not silently rewrite or delete existing sessions or their bookings.
+- Each session stores a fixed capacity snapshot taken from its class definition when the session is created.
+- Confirmed bookings must never exceed the session's capacity, including under concurrent requests.
+- Cancellation releases capacity. A cancelled booking remains in history, and a member may book again if the session is still bookable.
+- Attendance is recorded separately from booking status, with `present` and `absent` outcomes.
+
+### Time handling
+
+- Store session start and end instants in UTC.
+- Interpret recurring schedule wall-clock times in the gym's configured IANA time zone.
+- Reject ambiguous or nonexistent local times caused by daylight-saving transitions for owner review; do not silently shift them.
+- Enforce booking cancellation cutoffs using server time. The initial default cutoff is 120 minutes before the session, configurable by the owner.
+
+## Minimal functional requirements
+
+1. The application must provide authenticated access for the Owner, Trainer, and Member roles.
+2. The Owner must be able to provision accounts; public account registration is out of scope.
+3. The Owner must be able to create class definitions, recurring schedules, and one-off sessions.
+4. The system must generate recurring sessions idempotently for the rolling scheduling horizon.
+5. Members must be able to view sessions, book available sessions, cancel eligible bookings, and review their booking history.
+6. The system must enforce session capacity atomically so concurrent booking attempts cannot overbook a session.
+7. Trainers must only be able to view and manage attendance for sessions assigned to them.
+8. Owners must be able to view and manage all bookings and attendance.
+9. Authorization must be enforced on the server for every protected operation, including resource ownership and assignment checks.
+10. The application must retain cancelled bookings and attendance history rather than treating cancellation as deletion.
+
+## Minimal security and operational requirements
+
+- Use safe Rust by default. Any `unsafe` code requires a documented, reviewed justification.
+- Hash passwords with Argon2id; never store plaintext passwords.
+- Use opaque, server-side sessions with secure cookie attributes and server-side revocation.
+- Protect state-changing browser requests against CSRF.
+- Apply role checks and resource-level authorization on the server; deny by default.
+- Use parameterized database operations and enforce SQLite foreign keys.
+- Apply bounded request sizes, database connection limits, and sensible timeouts.
+- Do not log passwords, session tokens, activation tokens, or other secrets.
+- Use secure response headers and context-appropriate output escaping.
+- Keep the SQLite database on a persistent local filesystem. Use WAL mode, foreign-key enforcement, and a bounded connection pool.
+- Run a single application instance against the database. Multi-instance and network-filesystem deployments are not supported by the initial design.
+- Provide automated tests for authorization, booking capacity under concurrency, cancellation rules, and schedule generation.
+
+The system is designed to withstand common web application attacks and abuse patterns. It does not attempt to identify whether traffic was generated by a person, a bot, or an AI system; it applies the same security controls to the underlying behavior.
+
+## Non-goals for the initial release
+
+- Multiple gyms, tenants, or organizations.
+- Payments, subscriptions, refunds, or invoicing.
+- Waitlists.
+- Email or SMS notifications.
+- Public self-registration.
+- Native mobile applications or a separate SPA frontend.
+- Microservices, Redis, distributed locks, or distributed deployment.
+- Multi-instance operation or a shared network-filesystem SQLite database.
+
+These can be reconsidered through future ADRs if actual product needs justify them.
+
+## Initial technical direction
+
+The initial implementation is expected to use:
+
+- **Rust stable** for the application.
+- **Tokio** for asynchronous execution.
+- **Axum** for HTTP routing and middleware.
+- **SQLite** with **SQLx** for persistence and migrations.
+- **Askama** for server-rendered HTML templates.
+- **Argon2id** for password hashing.
+- **Jiff** for time and IANA time-zone handling.
+- **tracing** for structured application logging.
+
+The architecture and dependency choices are recorded in `docs/adr/`. The decisions are documented there so that implementation details can evolve without losing the reasoning behind them.
+
+## Runtime requirements
+
+### Build and development
+
+- A supported Rust stable toolchain and Cargo.
+- A C toolchain may be required by native dependencies on some platforms.
+- A writable local directory for the SQLite database and any required runtime files.
+- Network access to fetch dependencies during the initial build, unless dependencies are already cached.
+
+### Running locally
+
+Create the database once, then start the server on `http://127.0.0.1:3000`:
+
+```bash
+cargo run -- init-db
+cargo run
+```
+
+The database is stored at `data/gym.db`; set `GYM_DATABASE_PATH` to change it. `init-db` never overwrites an existing file. The server applies pending migrations at startup and refuses to start if the database is missing or blank. Back up a database that matters before upgrading.
+
+### Deployment
+
+- One application process/instance.
+- A persistent, writable local filesystem for the SQLite database.
+- A supported operating system and architecture for the chosen Rust toolchain and dependencies.
+- A reverse proxy with HTTPS termination is recommended for production deployment.
+- The application must be configured with production-safe secrets and settings before it is exposed to users.
+
+The exact minimum CPU, memory, and storage requirements will be established through measurement once the first usable implementation exists. The initial application is intended for one gym and modest operational load, not as a high-availability multi-tenant platform.
+
+## Development principles
+
+1. Prefer the smallest design that satisfies the requirements safely.
+2. Keep domain rules independent of HTTP handlers and database implementation details.
+3. Enforce critical invariants in the database transaction boundary as well as in application logic where appropriate.
+4. Make security decisions explicit and testable.
+5. Avoid unnecessary dependencies and infrastructure.
+6. Record significant architectural decisions as ADRs before or alongside implementation.
+
+## Documentation
+
+- `SECURITY.md` — security goals, threat model, and security requirements.
+- `ARCHITECTURE.md` — system architecture, components, data model, and key workflows.
+- `docs/adr/` — architecture decision records.
+
+## Project status
+
+This README describes the agreed initial scope and design direction. The application implementation is starting with ADR-0001. Requirements and architecture changes should be reflected in the relevant documentation and, where they affect a significant technical choice, in a new ADR.

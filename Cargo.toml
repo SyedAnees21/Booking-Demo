@@ -1,0 +1,77 @@
+[package]
+name = "gym-booking"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+# HTTP and async runtime
+axum = { version = "0.8.9", default-features = false, features = [
+    "form",
+    "http1",
+    "matched-path",
+    "tokio",
+] }
+tokio = { version = "1.55.1", default-features = false, features = [
+    "macros",
+    "net",
+    "rt-multi-thread",
+    "signal",
+    "time",
+] }
+tower-http = { version = "0.7.1", default-features = false, features = [
+    "limit",
+    "set-header",
+    "timeout",
+    "trace",
+] }
+
+# Observability. Prometheus defaults are off to avoid the protobuf dependency.
+prometheus = { version = "0.14.0", default-features = false }
+tracing = "0.1.45"
+tracing-subscriber = { version = "0.3.24", default-features = false, features = [
+    "env-filter",
+    "fmt",
+    "json",
+] }
+
+# Persistence. "sqlite-bundled" rather than "sqlite", which also enables loadable extensions.
+sqlx = { version = "0.9.1", default-features = false, features = [
+    "macros",
+    "migrate",
+    "runtime-tokio",
+    "sqlite-bundled",
+] }
+
+# Presentation and forms. Askama's "config" feature is off: it needs the unmaintained basic-toml.
+askama = { version = "0.16.1", default-features = false, features = [
+    "derive",
+    "std",
+    "urlencode",
+] }
+serde = { version = "1.0.230", features = ["derive"] }
+
+# Password hashing
+argon2 = "0.6.0"
+
+# Time zones. Replaces chrono/chrono-tz (RUSTSEC-2026-0543, RUSTSEC-2026-0555).
+# The time zone database is embedded so results do not depend on the host.
+jiff = { version = "1.1.1", default-features = false, features = [
+    "std",
+    "tzdb-bundle-always",
+] }
+
+[dev-dependencies]
+tower = { version = "0.5.3", default-features = false, features = ["util"] }
+
+[lints.rust]
+unsafe_code = "forbid"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+unwrap_used = "warn"
+expect_used = "warn"
+
+[profile.release]
+lto = "thin"
+overflow-checks = true
