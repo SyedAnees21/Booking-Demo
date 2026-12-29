@@ -20,9 +20,8 @@ Rust is chosen since this project is expected to be monolithic binary with SSR t
 Read what the task touches before planning. If two sources disagree, or the code disagrees with them, stop and ask.
 
 - `docs/SECURITY.md`: threat model, required controls, required tests (section 14)
-- `docs/ARCHITECTURE.md`: product scope, roles, non-goals, data model, routes, booking transaction, time rules
+- `docs/ARCHITECTURE.md`: scope, layers, shared state, permissions, policies (P1 to P12), data, routes
 - `docs/PROGRESS.md`: the current plan, its tasks and their status. Read it first in every session.
-- `docs/DEPLOYMENT.md`: production settings and operations
 - `README.md`: intro, about and setup only. Keep it short; technical detail goes in `docs/`.
 
 ## Structure
@@ -50,7 +49,7 @@ You, the main session, are the main architect and orchestrator. You are responsi
 1. Break the approved plan into features, and each feature into small tasks. Each task has one agent, clear limits and a result that can be checked.
 2. Enter the tasks in `docs/PROGRESS.md`, then give them to the agents.
 3. Verify each finished task yourself. Send it back if it falls short.
-4. When a feature's tasks are verified, ask the owner to verify the feature.
+4. Once you have verified a functional task, move it to `in review` and tell the owner how to check it. It stays there until the owner moves it to `completed`; never do that yourself. Tasks in the same feature may continue meanwhile, but the next feature waits until all of them are completed.
 5. Keep the registry current at every change of status, so a new session can continue from it alone.
 
 This project does not use ADRs. Do not create them.
@@ -66,7 +65,7 @@ Work on one small feature at a time, in this order. **[Owner]** marks a point wh
 5. **Verify.** Read the diff of each task against its brief and run every check below. For a change to pages or HTTP behaviour, also run the app and try it.
 6. **Review.** For changes to authentication, authorization, input handling, SQL, middleware, errors, logging or dependencies, run the `security-reviewer` agent on the diff. If routes, login, sessions, permissions or forms changed, also run the `pentester` agent. Fix confirmed findings and verify again.
 7. **Document.** Update the affected docs in the same change.
-8. **Hand over.** Say what changed, the check results, and anything not tested or left out. Give the owner short steps to verify it: what to run or open, and what they should see. **[Owner]** verifies. Mark the tasks `accepted` only when the owner says so; if they find a problem, mark them `rework`. Do not start a feature that depends on this one before then. **[Owner]** decides on the commit.
+8. **Hand over.** Say what changed, the check results, and anything not tested or left out. Give the owner short steps to verify it: what to run or open, and what they should see. **[Owner]** verifies. Tasks move from `in review` to `completed` only when the owner says so; if they find a problem, mark them `rework`. **[Owner]** decides on the commit.
 
 ### Checks
 

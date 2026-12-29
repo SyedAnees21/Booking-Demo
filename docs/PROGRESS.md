@@ -9,29 +9,10 @@ The state of the current plan. Only the orchestrator edits this file, and update
 | `todo` | Agreed, not started |
 | `doing` | An agent is working on it |
 | `checking` | The agent says it is done; the orchestrator is verifying it |
-| `verified` | The orchestrator checked it; waiting for the owner |
-| `accepted` | The owner verified it. Only the owner's own words set this. |
+| `in review` | The orchestrator verified it; waiting for the owner |
+| `completed` | The owner approved it. Only the owner's own words set this. |
 | `rework` | Failed the orchestrator's or the owner's check; the note says why |
 | `blocked` | Cannot continue; the note says what is needed and from whom |
-
-## Agreed design
-
-Agreed with the owner on 2026-12-30. It overrides `docs/ARCHITECTURE.md` and `docs/SECURITY.md` until those are revised to match; then this section is removed.
-
-- One binary with the layers `domain`, `application`, `infrastructure` and `web`.
-- `AppState(Arc<Resources>)` is the only owner of every shared resource: config, database, login guard, hashing limit. It is built last at startup, and only if every earlier step succeeded.
-- `Resources` is private. Handlers call `state.bookings()` and similar, which return a service that borrows what it needs: `BookingService<'_, SystemClock>`. Handlers cannot reach the database directly.
-- Two SQLite pools: a small read-only one, and a write one with a single connection, so writers queue there. A wait that is too long gives a "try again" page.
-- Sessions, roles, account status and booking counts live only in SQLite and are never cached. Only the failed-login counters are in memory, in a map with a maximum size behind a short lock that is never held across `.await`.
-- A hashing permit is owned and moved into the blocking task, so a cancelled request cannot free its slot while the hash still runs.
-- Shutdown: stop accepting requests, let current ones finish within a time limit, close both pools.
-- Routes are private unless listed as public: home, login, health check, CSS. The timetable needs a sign-in.
-- One role per user. Each permission is a type with `const ROLES`, all in one file. `Grant<P>` proves that the check passed; only that check can create one, and services require it as an argument. Ownership is checked again in the query.
-- The first owner is created with a `create-owner` command, never through the website.
-- Logs go to the console only. No Prometheus metrics and no log files.
-- Sessions are generated when the owner saves a schedule. No background job.
-
-Permissions: all roles view the timetable. Members book, cancel and view their own bookings. Trainers view attendees and mark attendance for their own sessions. Owners do that for every session, view all bookings, and manage users, classes, schedules, sessions and settings.
 
 ## Current plan
 
@@ -41,7 +22,7 @@ Each feature is one increment: it is built, tested, reviewed and handed to the o
 
 | # | Feature | Result the owner can check | Status |
 |---|---|---|---|
-| 1 | Server base | Styled home page and safe error pages | `todo` |
+| 1 | Server base | Styled home page and safe error pages | `doing` |
 | 2 | Login, roles and permissions | Create the owner, sign in and out, be refused without permission | `todo` |
 | 3 | Owner: users | Create, activate, suspend and restore trainers and members | `todo` |
 | 4 | Owner: settings and classes | Set time zone and cutoff; manage class types | `todo` |
@@ -51,32 +32,7 @@ Each feature is one increment: it is built, tested, reviewed and handed to the o
 | 8 | Trainer | Own sessions and attendance; owner's attendance corrections | not broken down |
 | 9 | Final attack round | Report of what was attacked and what held | not broken down |
 
-### Owner permissions and services
-
-| Permission | Allows | Service | Feature |
-|---|---|---|---|
-| `ManageUsers` | Create, suspend, restore; issue activation codes | `UserService` | 3 |
-| `ManageSettings` | Time zone and cancellation cutoff | `SettingsService` | 4 |
-| `ManageClasses` | Create, edit and retire class types | `ClassService` | 4 |
-| `ManageSessions` | Create, edit and cancel dated sessions | `SessionService` | 5 |
-| `ManageSchedules` | Create, edit and stop weekly schedules | `ScheduleService` | 6 |
-| `ViewAllBookings` | See every booking | `BookingService` | 7 |
-| `ViewAttendees`, `MarkAttendance` | Any session; a trainer only their own | `AttendanceService` | 8 |
-
-### Owner policies
-
-Every policy is enforced in the service, inside the write transaction, and backed by a database constraint where possible.
-
-- **P1** There is one owner, created only by `create-owner`. The website can create only trainers and members, and a role never changes.
-- **P2** The owner cannot be suspended.
-- **P3** The owner never sees or sets another user's password. A new user gets a one-time code, shown once, stored as a hash and valid for 24 hours, and types it on `/activate`. It never appears in a URL.
-- **P4** Suspending a user ends their sign-ins at once. A trainer with upcoming sessions cannot be suspended until they are reassigned; suspending a member cancels their upcoming bookings.
-- **P5** Nothing is deleted. Users are suspended, classes retired, sessions cancelled, schedules stopped.
-- **P6** A session copies its capacity from the class. Editing the class does not change existing sessions, and capacity cannot go below confirmed bookings.
-- **P7** Only an active trainer can be assigned. A session cannot start in the past or end before it starts. A cancelled session stays cancelled.
-- **P8** Changing or stopping a schedule does not touch sessions that already exist.
-- **P9** Generating sessions covers eight weeks and never creates duplicates. Local times that a clock change skips or repeats are not created; they are listed for the owner. With no background job, an "extend by eight weeks" button moves the range forward.
-- **P10** Every owner change is logged with user IDs, never emails.
+The permissions, services and policies (P1 to P12) are in `docs/ARCHITECTURE.md`, sections 5 and 6.
 
 ### Tasks
 
@@ -85,7 +41,7 @@ Done means: the stated result works, its tests pass, and the four checks pass.
 | ID | Task | Agent | Depends on | Status | Evidence or note |
 |---|---|---|---|---|---|
 | **1** | **Server base** | | | | |
-| 1.1 | Clear the old code; trim dependencies; revise `ARCHITECTURE.md` and `SECURITY.md` | orchestrator | | `todo` | |
+| 1.1 | Clear the old code; trim dependencies; revise `ARCHITECTURE.md` and `SECURITY.md` | orchestrator | | `completed` | Bare project passes all four checks; docs match the agreed design |
 | 1.2 | Config, errors, console logging, `AppState`, startup and shutdown | `backend-dev` | 1.1 | `todo` | |
 | 1.3 | Read and write pools, migrations, `init-db` | `backend-dev` | 1.2 | `todo` | |
 | 1.4 | Router, middleware, error pages, health check | `backend-dev` | 1.2 | `todo` | |

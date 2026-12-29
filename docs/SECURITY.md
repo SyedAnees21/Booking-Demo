@@ -1,7 +1,7 @@
 # Gym Booking System — Security
 
 **Status:** Baseline security specification  
-**Version:** 0.1  
+**Version:** 0.2, agreed 2026-12-30  
 **Security posture:** Secure-by-default, defense in depth  
 **Scope:** Single-gym Rust web application
 
@@ -75,12 +75,12 @@ AI-assisted attacks can increase the speed and scale of reconnaissance and explo
 
 - There is no public registration.
 - Only an authenticated owner can create trainer and member accounts.
-- Role assignment is performed only by owner-authorized server operations.
-- Clients cannot submit a role and have it trusted.
+- There is one owner, created only by the local `create-owner` command. The website has no setup page.
+- The website can create only trainers and members. A submitted owner role is refused, and a role never changes.
 - Email addresses are normalized consistently before uniqueness checks.
 - Suspended accounts cannot authenticate or continue using existing sessions.
 
-Account provisioning must not expose permanent passwords in URLs, logs, or browser history. Prefer a one-time activation flow with a cryptographically random, short-lived token stored as a hash. If an activation delivery channel is not implemented in the demo, use a documented secure local provisioning procedure rather than silently introducing insecure password handling.
+The owner never sees or sets another user's password. Creating a user produces a cryptographically random activation code that is shown to the owner once, stored only as a hash, valid for 24 hours and usable once. The owner passes it on in person, and the user types it on `/activate` to choose a password. The code never appears in a URL or a log, and attempts are throttled.
 
 ### 4.2 Password storage
 
@@ -97,7 +97,7 @@ Requirements:
 - Use generic authentication errors to avoid account enumeration.
 - Rehash on successful login when stored parameters are outdated.
 
-Password hashing is deliberately computationally expensive. Login concurrency and rate limits must prevent attackers from using password verification to exhaust server resources.
+Password hashing is deliberately computationally expensive. A semaphore limits how many hashes run at once, and its permit moves into the hashing task, so dropping a request does not free the slot early. The login throttle is checked before hashing.
 
 ### 4.3 Session design
 
@@ -107,11 +107,11 @@ Use opaque, cryptographically random session tokens.
 - Send the token only in a cookie over HTTPS.
 - Store only a cryptographic hash of the token in SQLite.
 - Never use a user ID, email, timestamp, or predictable value as a session token.
-- Rotate the session after successful authentication and privilege-sensitive changes.
+- Rotate the session after successful authentication and a password change.
 - Revoke the session on logout.
 - Revoke all active sessions when an account is suspended or credentials are reset.
 - Enforce idle and absolute expiration.
-- Validate account status on authenticated requests; do not rely solely on a long-lived cached identity.
+- Load the user, role, and account status from the database on every authenticated request. Never cache them.
 
 Cookie requirements in production:
 
@@ -129,19 +129,12 @@ Authorization is deny-by-default and enforced on the server for every protected 
 
 ### 5.1 Role policy
 
-| Operation | Member | Trainer | Owner |
-|---|---:|---:|---:|
-| View public timetable | Yes | Yes | Yes |
-| Book a session | Own account | No | No by default |
-| Cancel booking | Own booking | No | Owner override only if explicitly implemented |
-| View own bookings | Yes | No | Yes |
-| View assigned session attendees | No | Yes | Yes |
-| Mark attendance | No | Assigned sessions | Yes |
-| Manage users | No | No | Yes |
-| Manage class definitions | No | No | Yes |
-| Manage recurring schedules | No | No | Yes |
-| Manage sessions | No | No | Yes |
-| Change gym settings | No | No | Yes |
+`docs/ARCHITECTURE.md`, section 5, holds the full permission table. The rules behind it:
+
+- Each user has exactly one role, read from the database on every request.
+- Every permission is a type that lists its roles, all in one file.
+- Passing the check produces a `Grant<P>`. Services require one, so code that skips the check does not compile.
+- A route is private unless it is in the public list: home, health check, stylesheet, login and activation. The timetable needs a sign-in.
 
 ### 5.2 Resource-level authorization
 
@@ -175,6 +168,7 @@ All state-changing browser operations require CSRF protection.
 - Avoid raw HTML insertion and unsafe template filters.
 - Validate URL and attribute contexts separately where applicable.
 - Keep user-controlled content out of script and style contexts.
+- Build static assets into the binary; never serve files from disk.
 - Use a restrictive Content Security Policy.
 - Avoid inline scripts and inline event handlers where possible.
 
@@ -213,7 +207,7 @@ Validate all input on the server, even when the browser also validates it.
 - Limit request body size.
 - Limit header sizes and connection/request duration through the server and reverse proxy.
 - Bound concurrent requests and database connections.
-- Bound background work and schedule-generation batches.
+- Bound schedule generation. There are no background jobs.
 - Avoid unbounded buffering of request bodies or database results.
 - Use pagination or explicit result limits for lists.
 
@@ -242,7 +236,8 @@ If the application is behind a reverse proxy, trust forwarded client IP headers 
 - Keep database files outside the publicly served assets directory.
 - Restrict database directory and file permissions to the application account.
 - Use transactions for booking, cancellation, attendance, and multi-record administrative changes.
-- Use a bounded connection pool.
+- Read through a bounded pool of read-only connections, which cannot change data.
+- Write through a pool with a single connection, with a bounded wait.
 - Configure a bounded busy timeout.
 - Use WAL mode for the intended single-host deployment and test backup/restore behavior.
 - Do not place the database on an unsupported network filesystem.
@@ -272,15 +267,14 @@ The capacity check must occur inside the same transaction as the booking inserti
 
 ## 11. Logging, auditability, and privacy
 
-Use structured `tracing` events.
+Use structured `tracing` events, written to the console only.
 
 Record security-relevant events such as:
 
 - Successful and failed authentication.
 - Session creation, rotation, and revocation.
-- Account suspension and reactivation.
-- User and role administration.
-- Class and schedule changes.
+- Account creation, activation, suspension, and reactivation.
+- Settings, class, and schedule changes.
 - Session cancellation or modification.
 - Booking creation and cancellation.
 - Attendance changes.
@@ -334,10 +328,10 @@ Suggested quality commands:
 cargo fmt --all -- --check
 cargo clippy --all-targets --all-features -- -D warnings
 cargo test --all-targets
-cargo audit
+cargo deny --locked check
 ```
 
-Use `cargo deny` for dependency policy if the project needs explicit license, source, or duplicate-dependency controls. Add fuzz targets for parsers and validation boundaries where useful.
+`cargo deny` checks advisories, licenses, sources, and banned crates against `deny.toml`. Add fuzz targets for parsers and validation boundaries where useful.
 
 ## 14. Security verification plan
 
@@ -355,7 +349,10 @@ The following tests are release requirements, not optional polish:
 
 ### Authorization
 
+- Every route is tested against no session, every role, and a suspended user.
 - Members cannot access owner routes.
+- The website cannot create an owner, change a role, or suspend the owner.
+- An activation code works once, expires, and is never logged.
 - Members cannot access another member's bookings.
 - Trainers cannot access sessions assigned to other trainers.
 - Trainers cannot modify class definitions or schedules.
@@ -416,7 +413,7 @@ The application is not ready for demonstration as a security-focused project unt
 4. Every protected operation enforces role and resource-level authorization.
 5. State-changing browser requests have CSRF protection.
 6. User-controlled HTML is escaped and security headers are configured.
-7. Request sizes, concurrency, database connections, and background work are bounded.
+7. Request sizes, concurrency, database connections, hashing, and schedule generation are bounded.
 8. Booking capacity and duplicate-booking invariants hold under concurrency.
 9. Sensitive information is excluded from logs and production errors.
 10. Security and authorization integration tests pass.

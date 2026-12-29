@@ -2,7 +2,7 @@
 
 A small gym class booking and timetable web app, written entirely in Rust. It is a demo of how to build a web application that resists common cyberattacks, including automated ones.
 
-> **Status:** in development. The app is being rebuilt from scratch; see [progress](docs/PROGRESS.md).
+> **Status:** being rebuilt from scratch and not runnable yet. The setup steps below apply once the first feature is finished; see [progress](docs/PROGRESS.md).
 
 ## About
 
@@ -28,8 +28,6 @@ cargo run
 ```
 
 Then open <http://127.0.0.1:3000>. `init-db` creates the database and is needed only once.
-
-To change the default settings, copy [`.env.example`](.env.example) to `.env` and edit it.
 
 To run the tests:
 

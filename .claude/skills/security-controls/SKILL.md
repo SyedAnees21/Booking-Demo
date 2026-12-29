@@ -27,7 +27,7 @@ description: How gym-booking implements passwords, sessions, CSRF, access checks
 
 - Token: 32 bytes from the operating system's random source, encoded for the cookie. Store only its SHA-256 hash. `nanoid` is for request IDs, not for this.
 - Cookie: `HttpOnly; Secure; SameSite=Lax; Path=/`, no `Domain`, named with the `__Host-` prefix in production.
-- Issue a new token at login and on a role or password change. Delete the row at logout. Delete all of a user's rows on suspension or credential reset.
+- Issue a new token at login and on a password change. Delete the row at logout. Delete all of a user's rows on suspension or credential reset.
 - Load the user, role and status from the database on every request. Send `Cache-Control: no-store` on signed-in pages.
 
 ## CSRF
@@ -38,9 +38,9 @@ description: How gym-booking implements passwords, sessions, CSRF, access checks
 
 ## Access
 
-- Deny by default: a route is protected unless listed as public. The role guard is an extractor (`Member`, `Trainer`, `Owner`) that a handler cannot skip.
+- Deny by default: a route is protected unless listed as public. A handler takes `Grant<P>` as an extractor and passes it to the service, which requires it. Only the permission check can create one.
 - Identity and role come only from the session, never from a path, form or header.
-- The guard covers the role. The service also checks the relationship to this exact record: own booking, assigned session. For a write, check inside the transaction.
+- The grant covers the role. The service also checks the relationship to this exact record: own booking, assigned session. For a write, check inside the transaction.
 - Answer 404 for another user's record, the same as for a missing one. Wrong role is 403; no session redirects to login.
 
 ## Abuse

@@ -4,10 +4,10 @@ version = "0.1.0"
 edition = "2024"
 publish = false
 
+# Only what the current feature uses. Later features add theirs with the owner's approval.
 [dependencies]
 # HTTP and async runtime
 axum = { version = "0.8.9", default-features = false, features = [
-    "form",
     "http1",
     "matched-path",
     "tokio",
@@ -22,34 +22,9 @@ tokio = { version = "1.55.1", default-features = false, features = [
 ] }
 tower-http = { version = "0.7.1", default-features = false, features = [
     "catch-panic",
-    "fs",
     "limit",
     "timeout",
 ] }
-
-# Observability. Prometheus defaults are off to avoid the protobuf dependency.
-prometheus = { version = "0.14.0", default-features = false }
-tracing = "0.1.45"
-tracing-appender = "0.2.6"
-tracing-subscriber = { version = "0.3.24", default-features = false, features = [
-    "ansi",
-    "fmt",
-    "json",
-    "time",
-] }
-# Tracing's timestamp format only; business time uses jiff.
-time = { version = "0.3.55", default-features = false, features = [
-    "formatting",
-    "macros",
-] }
-# Request correlation IDs only, never session tokens.
-nanoid = "0.5.0"
-
-# Error definitions, all in src/error.rs.
-thiserror = "2.0.24"
-
-# Local development only: `.env` is never read in production.
-dotenvy = "0.15.7"
 
 # Persistence. "sqlite-bundled" rather than "sqlite", which also enables loadable extensions.
 sqlx = { version = "0.9.1", default-features = false, features = [
@@ -59,23 +34,24 @@ sqlx = { version = "0.9.1", default-features = false, features = [
     "sqlite-bundled",
 ] }
 
-# Presentation and forms. Askama's "config" feature is off: it needs the unmaintained basic-toml.
+# Pages. Askama's "config" feature is off: it needs the unmaintained basic-toml.
 askama = { version = "0.16.1", default-features = false, features = [
     "derive",
     "std",
-    "urlencode",
 ] }
-serde = { version = "1.0.230", features = ["derive"] }
 
-# Password hashing
-argon2 = "0.6.0"
-
-# Time zones. Replaces chrono/chrono-tz (RUSTSEC-2026-0543, RUSTSEC-2026-0555).
-# The time zone database is embedded so results do not depend on the host.
-jiff = { version = "1.1.1", default-features = false, features = [
-    "std",
-    "tzdb-bundle-always",
+# Errors and console logs
+thiserror = "2.0.24"
+tracing = "0.1.45"
+tracing-subscriber = { version = "0.3.24", default-features = false, features = [
+    "ansi",
+    "fmt",
 ] }
+# Request IDs only, never session tokens.
+nanoid = "0.5.0"
+
+# Local development only: `.env` is never read in production.
+dotenvy = "0.15.7"
 
 [dev-dependencies]
 tokio = { version = "1.55.1", default-features = false, features = [
