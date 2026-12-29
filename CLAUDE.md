@@ -1,10 +1,10 @@
-## About 
+## About
 
-This project is a small demonstration of a web application written entirely in rust targeting the comman security patterns to prevent from most AI automated cyber attacks. 
+This project is a small demonstration of a web application written entirely in rust targeting the comman security patterns to prevent from most AI automated cyber attacks.
 
 We need to demonstrate a gym class booking system and timetable management web app. The application gives gym owners a straightforward way to manage classes, recurring schedules, individual sessions, trainers, members, bookings, and attendance. Members can browse the timetable and manage their own bookings. Trainers can view their assigned sessions and record attendance.
 
-## Rust 
+## Rust
 
 Rust is chosen since this project is expected to be monolithic binary with SSR to avoid any front-end related insecurities. We have to aim for the best practices of rust at all cost:
 
@@ -15,24 +15,22 @@ Rust is chosen since this project is expected to be monolithic binary with SSR t
 - proper life times
 - Avoid monolithic code, and destructure code sensibly among relevant modules
 
-
-
 ## Sources of truth
 
 Read what the task touches before planning. If two sources disagree, or the code disagrees with them, stop and ask.
 
-- `README.md`: product scope, roles, non-goals
 - `docs/SECURITY.md`: threat model, required controls, required tests (section 14)
-- `docs/ARCHITECTURE.md`: data model, routes, booking transaction, time rules
+- `docs/ARCHITECTURE.md`: product scope, roles, non-goals, data model, routes, booking transaction, time rules
 - `docs/PROGRESS.md`: the current plan, its tasks and their status. Read it first in every session.
 - `docs/DEPLOYMENT.md`: production settings and operations
+- `README.md`: intro, about and setup only. Keep it short; technical detail goes in `docs/`.
 
 ## Structure
 
 One Cargo package, one binary, one SQLite database.
 
 | Area | Responsibility | Must not depend on |
-|---|---|---|
+| --- | --- | --- |
 | `web` | Axum routes, request extraction, HTTP responses, middleware wiring | SQL |
 | `application` | Use cases and orchestration; coordinates domain rules and persistence | Axum, Askama |
 | `domain` | Core entities, value types, business invariants | Axum, SQLx, Askama |
@@ -86,7 +84,7 @@ A feature is done only when all four pass. Never get there by weakening a test, 
 The owner has asked for work to be delegated to the agents below, so no further request is needed once a plan is approved. The orchestrator owns the plan, the registry, the briefs, the docs, dependencies and the final checks, and is the only one that talks to the owner.
 
 | Agent | Work | May edit | Model | Effort | Max turns | Per feature |
-|---|---|---|---|---|---|---|
+| --- | --- | --- | --- | --- | --- | --- |
 | `backend-dev` | Domain, services, SQL, routes, middleware | `src/`, `migrations/` | opus | high | 80 | 1 |
 | `frontend-dev` | Askama templates, CSS | `templates/`, `static/` | sonnet | medium | 50 | 1 |
 | `qa-tester` | Integration, authorization and race tests | `tests/` | sonnet | high | 60 | 1 |

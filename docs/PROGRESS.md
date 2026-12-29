@@ -20,7 +20,7 @@ The state of the current plan. Only the orchestrator edits this file, and update
 
 1. In a new session, start `backend-dev` once at low effort and confirm that its skills and the current `CLAUDE.md` load. The session that created them gave agents older copies.
 2. Clear the old application code, once the owner confirms.
-3. Agree the plan for rebuilding the application from scratch.
+3. Agree the plan for rebuilding the application from scratch. `docs/SECURITY.md` and `docs/ARCHITECTURE.md` will be revised to match it; until then, treat them as input to the discussion, not as settled.
 
 When a plan is approved, its tasks go here, grouped by feature:
 
