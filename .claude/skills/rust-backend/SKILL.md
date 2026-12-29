@@ -12,7 +12,7 @@ Layers are in `CLAUDE.md`. Match existing code before inventing a pattern.
 - Make wrong states unrepresentable: a typed ID per entity, enums for role and status, validated newtypes (`Email`, `Capacity`) built only through a fallible constructor.
 - Borrow in parameters (`&str`, `&Path`), own in structs. Clone only cheap handles (pool, `Arc`).
 - No `unsafe`, `unwrap`, `expect`, indexing or unchecked arithmetic on input. Convert with `try_from`.
-- Never hold a `std` lock across `.await`. Run CPU-heavy work in `spawn_blocking` behind a semaphore.
+- Never hold a `std` lock across `.await`. Run CPU-heavy work in `spawn_blocking` behind a semaphore, moving an owned permit into the task.
 - Every pool, queue, cache, retry and spawned task has a limit and a way to stop.
 
 ## Generics and dispatch
@@ -49,7 +49,7 @@ Resolve types at compile time. Use the first row that fits:
 ## SQLite
 
 - Bound parameters only. Name columns; never `SELECT *`. Lists have a `LIMIT`.
-- Any decision followed by a write runs in one `BEGIN IMMEDIATE` transaction (`pool.begin_with("BEGIN IMMEDIATE")`). Read the clock after it starts, because waiting for the lock takes time.
+- Pages read through the read-only pool. Any decision followed by a write runs in one `BEGIN IMMEDIATE` transaction (`begin_with`) on the single-connection write pool. Read the clock after it starts, because waiting for the lock takes time.
 - Retry only the `BEGIN`, on `SQLITE_BUSY`, a fixed number of times. Never retry a failed statement or commit.
 - No hashing, network calls or rendering inside a transaction. Dropping it rolls back.
 - Every connection: foreign keys on, WAL, busy timeout, bounded pool.

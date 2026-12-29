@@ -130,7 +130,7 @@ The agents are defined in `.claude/agents/`; the caps on concurrency and nesting
 - Build only what was asked. Suggest extras; do not add them.
 - Code the owner pastes from other projects shows style, not scope. Never import that project's features or names.
 - Notes in the docs about future work are not tasks.
-- Do not commit, push, or delete existing work unless asked. Commit subjects follow the history: `new: <what> (<area>)`.
+- Do not commit, push, or delete existing work unless asked. Commit subjects are `<type>: <what>`, short and imperative. Types: `feat` (new behaviour), `add` (new files or setup), `bug` (a fix), `doc`, `test`, `refactor`, `chore`.
 - Never edit a migration that has been committed; add a new one.
 - A new dependency needs a reason, minimal features, a passing `cargo deny` and the owner's approval. Prefer the standard library and crates already in the tree.
 - Never put real secrets or personal data in code, tests, logs or fixtures.
