@@ -332,7 +332,7 @@ Feature routing: each feature is a module under `src/web/` with its handlers and
 
 Errors: every error type is defined in `src/error.rs`, with detailed messages for logs. `src/web/error.rs` alone decides the status and the general wording a client sees. Never send an error's own text to a client.
 
-Static files live in `static/` (ADR-0003).
+Static files live in `static/`.
 
 Create modules when they have a real responsibility; do not create empty abstractions merely to match this tree.
 

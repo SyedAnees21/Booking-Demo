@@ -85,7 +85,7 @@ The system is designed to withstand common web application attacks and abuse pat
 - Microservices, Redis, distributed locks, or distributed deployment.
 - Multi-instance operation or a shared network-filesystem SQLite database.
 
-These can be reconsidered through future ADRs if actual product needs justify them.
+These can be reconsidered if actual product needs justify them.
 
 ## Initial technical direction
 
@@ -100,7 +100,7 @@ The initial implementation is expected to use:
 - **Jiff** for time and IANA time-zone handling.
 - **tracing** for structured application logging.
 
-The architecture and dependency choices are recorded in `docs/adr/`. The decisions are documented there so that implementation details can evolve without losing the reasoning behind them.
+The architecture and dependency choices are recorded in `docs/ARCHITECTURE.md`.
 
 ## Runtime requirements
 
@@ -139,15 +139,15 @@ The exact minimum CPU, memory, and storage requirements will be established thro
 3. Enforce critical invariants in the database transaction boundary as well as in application logic where appropriate.
 4. Make security decisions explicit and testable.
 5. Avoid unnecessary dependencies and infrastructure.
-6. Record significant architectural decisions as ADRs before or alongside implementation.
+6. Record significant architectural decisions in `docs/ARCHITECTURE.md` before or alongside implementation.
 
 ## Documentation
 
 - `SECURITY.md` — security goals, threat model, and security requirements.
 - `ARCHITECTURE.md` — system architecture, components, data model, and key workflows.
 - `docs/DEPLOYMENT.md` — production settings, logs, metrics, and backups.
-- `docs/adr/` — architecture decision records.
+- `docs/PROGRESS.md` — current plan, tasks, and their status.
 
 ## Project status
 
-This README describes the agreed initial scope and design direction. The application implementation is starting with ADR-0001. Requirements and architecture changes should be reflected in the relevant documentation and, where they affect a significant technical choice, in a new ADR.
+This README describes the agreed initial scope and design direction. The application is being rebuilt from scratch; `docs/PROGRESS.md` shows where that stands. Requirements and architecture changes should be reflected in the relevant documentation.
