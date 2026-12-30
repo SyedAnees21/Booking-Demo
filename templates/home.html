@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+
+{% block title %}Gym Class Booking{% endblock %}
+
+{% block content %}
+<h1>Classes and timetables for one gym</h1>
+<p class="lead">Gym Class Booking is a small demonstration app, written in Rust, for running a gym's class timetable and bookings. It is being built one feature at a time.</p>
+<p>There is no public sign-up. The gym owner creates accounts for trainers and members, and you need to sign in to see the timetable.</p>
+
+<h2>Who does what</h2>
+<div class="card-grid">
+  <section class="card">
+    <h3>Owner</h3>
+    <p>Manages users, gym settings, classes, sessions and recurring schedules. Sees all bookings and can correct attendance.</p>
+  </section>
+  <section class="card">
+    <h3>Trainers</h3>
+    <p>See the sessions assigned to them and who is attending, and record attendance for those sessions.</p>
+  </section>
+  <section class="card">
+    <h3>Members</h3>
+    <p>Browse the timetable, book a place in a class, and view or cancel their own bookings before the cancellation cutoff.</p>
+  </section>
+</div>
+{% endblock %}
