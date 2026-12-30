@@ -2,7 +2,7 @@
 
 A small gym class booking and timetable web app, written entirely in Rust. It is a demo of how to build a web application that resists common cyberattacks, including automated ones.
 
-> **Status:** being rebuilt from scratch and not runnable yet. The setup steps below apply once the first feature is finished; see [progress](docs/PROGRESS.md).
+> **Status:** early development. The server runs and shows its home page; login and bookings are not built yet. See [progress](docs/PROGRESS.md).
 
 ## About
 
@@ -33,4 +33,11 @@ To run the tests:
 
 ```bash
 cargo test
+```
+
+To check formatting and lints before every commit, turn on the Git hook once. It needs the nightly formatter:
+
+```bash
+rustup toolchain install nightly --profile minimal --component rustfmt
+git config core.hooksPath .githooks
 ```

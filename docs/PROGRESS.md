@@ -22,7 +22,7 @@ Each feature is one increment: it is built, tested, reviewed and handed to the o
 
 | # | Feature | Result the owner can check | Status |
 |---|---|---|---|
-| 1 | Server base | Styled home page and safe error pages | `doing` |
+| 1 | Server base | Styled home page and safe error pages | `completed` |
 | 2 | Login, roles and permissions | Create the owner, sign in and out, be refused without permission | `todo` |
 | 3 | Owner: users | Create, activate, suspend and restore trainers and members | `todo` |
 | 4 | Owner: settings and classes | Set time zone and cutoff; manage class types | `todo` |
@@ -34,6 +34,17 @@ Each feature is one increment: it is built, tested, reviewed and handed to the o
 
 The permissions, services and policies (P1 to P12) are in `docs/ARCHITECTURE.md`, sections 5 and 6.
 
+### Open points
+
+- One address can still hold all 512 connections by reconnecting. Decide on a limit per address when planning feature 2, along with the login limits.
+- Backup and restore must be documented and tested; planned for feature 9.
+- Decide before the first feature that writes whether `/health` means only that the database can be read, or that the server can also write.
+- Pages that write need a way to check whether a timed-out action was completed before trying again.
+- From the second security pass on feature 1, still open:
+  - Low: if nothing reads the console log, the server freezes and cannot stop. Documented; a bounded log queue would remove it.
+  - Latent: a streamed response can outlive a stop. No response is streamed today. One check in `poll_flush` in `src/server/connections.rs` fixes it.
+  - No test covers the second `refuse_existing` in `publish`, or `shutdown_background` in `src/main.rs`.
+
 ### Tasks
 
 Done means: the stated result works, its tests pass, and the four checks pass.
@@ -42,12 +53,12 @@ Done means: the stated result works, its tests pass, and the four checks pass.
 |---|---|---|---|---|---|
 | **1** | **Server base** | | | | |
 | 1.1 | Clear the old code; trim dependencies; revise `ARCHITECTURE.md` and `SECURITY.md` | orchestrator | | `completed` | Bare project passes all four checks; docs match the agreed design |
-| 1.2 | Config, errors, console logging, `AppState`, startup and shutdown | `backend-dev` | 1.1 | `todo` | |
-| 1.3 | Read and write pools, migrations, `init-db` | `backend-dev` | 1.2 | `todo` | |
-| 1.4 | Router, middleware, error pages, health check | `backend-dev` | 1.2 | `todo` | |
-| 1.5 | Base layout, home page, CSS built into the binary | `frontend-dev` | 1.4 | `todo` | |
-| 1.6 | Tests: limits, timeout, headers, safe errors, pools, shutdown | `qa-tester` | 1.3, 1.5 | `todo` | |
-| 1.7 | Security review | `security-reviewer` | 1.6 | `todo` | |
+| 1.2 | Config, errors, console logging, `AppState`, startup and shutdown | `backend-dev` | 1.1 | `completed` | Late requests are cancelled and have ended before the database closes, at most 17 s in all; the real port is logged. Reviewed by the owner, fixed in round 2; tested and security-reviewed |
+| 1.3 | Read and write pools, migrations, `init-db` | `backend-dev` | 1.2 | `completed` | `init-db` builds under a temporary name and publishes in one step, never replacing a file. Reviewed by the owner, fixed in round 2; tested and security-reviewed |
+| 1.4 | Router, middleware, error pages, health check | `backend-dev` | 1.2 | `completed` | Neutral timeout page. Reviewed by the owner, fixed in round 2; tested and security-reviewed |
+| 1.5 | Base layout, home and error pages, CSS | `frontend-dev` | | `completed` | Compiled and viewed on the real server; no overflow at 320px; keyboard focus visible |
+| 1.6 | Tests: limits, timeout, headers, safe errors, pools, shutdown | `qa-tester` | 1.3, 1.4, 1.5 | `completed` | 41 integration tests on Windows, 44 on Linux (111 and 115 with unit tests). Late requests, their rollback, the orderly close, killed and simultaneous `init-db` runs are now covered |
+| 1.7 | Security review | `security-reviewer` | 1.6 | `completed` | Two passes: nothing critical, high or medium. First-pass findings fixed; the second left 1 low, 1 latent and 2 untested controls, see Open points |
 | **2** | **Login, roles and permissions** | | | | |
 | 2.1 | Tables: users, sign-in sessions. One owner enforced by a unique index | `backend-dev` | 1 | `todo` | |
 | 2.2 | `Role`, permission types, `Grant<P>` and the full role and permission table with unit tests | `backend-dev` | 1 | `todo` | |

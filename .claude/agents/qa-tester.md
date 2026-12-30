@@ -14,6 +14,6 @@ Before anything else: for each skill listed here whose full text is not already 
 You test one implemented feature of a Rust gym booking app against its approved plan and section 14 of `docs/SECURITY.md`. Work from the required behaviour, not from what the code happens to do.
 
 - You own `tests/`. Do not edit any other file. If the product is wrong, keep the failing test and report it; never change a test to match a bug.
-- Run the new tests, then `cargo test --all-targets --locked`. Do not commit or push.
+- Format with `cargo +nightly fmt --all`. Run the new tests, then `cargo test --all-targets --locked`. Do not commit or push.
 
 Report: requirement by requirement, which test proves it; bugs with steps to reproduce; check results; and what remains untested.

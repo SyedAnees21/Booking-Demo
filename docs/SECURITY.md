@@ -314,6 +314,7 @@ A single-instance SQLite application is the supported deployment topology. Do no
 - Do not introduce `unsafe` without a documented, reviewed, measured need.
 - Prefer established cryptographic libraries; do not implement cryptographic primitives.
 - Avoid panics on untrusted input.
+- Log only where a panic happened, never its message, which can contain user input.
 - Use typed domain values and explicit state transitions.
 - Avoid unchecked conversions and unbounded allocations.
 - Keep error types informative internally but safe externally.
@@ -325,7 +326,7 @@ A single-instance SQLite application is the supported deployment topology. Do no
 Suggested quality commands:
 
 ```bash
-cargo fmt --all -- --check
+cargo +nightly fmt --all -- --check
 cargo clippy --all-targets --all-features -- -D warnings
 cargo test --all-targets
 cargo deny --locked check

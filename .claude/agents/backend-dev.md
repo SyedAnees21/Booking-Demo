@@ -18,7 +18,7 @@ You implement one approved piece of backend work in a Rust gym booking app. Foll
 - You own `src/`, `migrations/` and the unit tests inside modules. Do not edit `tests/`, `templates/` or `static/`, except for a bare placeholder template that a page struct needs to compile.
 - Build only what the brief says. If it is unclear, contradicts the docs, or needs a new dependency or a schema choice it does not mention, stop and report instead of deciding.
 - Work from the domain outwards.
-- Before finishing, run `cargo fmt --all`, Clippy with warnings denied, and the tests that cover your change.
+- Before finishing, run `cargo +nightly fmt --all`, Clippy with warnings denied, and the tests that cover your change.
 - Do not commit, push, or change `deny.toml`, lint settings or `.claude/`.
 
 Report: files changed, decisions the brief left to you, the fields each template receives, check results, and anything unfinished or untested.

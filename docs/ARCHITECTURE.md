@@ -51,7 +51,8 @@ pub struct AppState(Arc<Resources>);
 
 struct Resources {
     config: Config,
-    db: Database,
+    database: Database,
+    request_slots: Semaphore,
     login_guard: LoginGuard,
     hash_limit: Arc<Semaphore>,
 }
@@ -62,9 +63,10 @@ struct Resources {
 - There is no global lock. Config is read-only, the pools and semaphore are made for sharing, and the login guard has a short lock that is never held across `.await`.
 - Sign-in sessions, roles, account status and booking counts live only in SQLite and are never cached. A suspension takes effect on the next request, and a restart loses only the failed-login counters.
 - Nothing that belongs to one request is stored in the state.
+- Limits on open connections belong to the listener, not the state, because they apply before a request exists: at most 512 connections, and 30 seconds for a client to send a request or stay idle.
 
 **Startup:** config, logging, database, migrations, state, router, then accept requests. If a step fails, the server does not start.
-**Shutdown** (Ctrl+C or SIGTERM): stop accepting requests, let current ones finish within a time limit, close both pools.
+**Shutdown** (Ctrl+C or SIGTERM): stop accepting requests and give current ones 10 seconds to finish. Then cancel what is left, which rolls back open transactions, and wait up to 2 seconds for it to end. Only then close both pools, the writer last, within 5 seconds. `main` keeps a handle to the database only for this last step. Code that blocks its thread cannot be cancelled; it ends with the process.
 
 ## 4. Requests
 
@@ -73,7 +75,7 @@ From the outside in:
 1. Request ID and log span
 2. Security headers
 3. Error page, which gives every failure the same safe look
-4. Panic handling, timeout, body size limit, limit on simultaneous requests
+4. Panic handling, timeout (10 seconds), body size limit (64 KiB), limit on simultaneous requests (256)
 5. Sign-in session: who is this, and are they active?
 6. Permission check, and the CSRF check for forms
 7. Handler, service, response
@@ -178,4 +180,4 @@ No Redis, message queue, frontend framework or separate services.
 
 ## 10. Running it
 
-One instance, with the database on a local disk. For real use, bind to a private address behind a trusted HTTPS proxy, run as a user without administrator rights that alone can read the database, and back up with SQLite's own backup method. The commands are `init-db`, `create-owner` and running the server.
+One instance, with the database on a local disk. For real use, bind to a private address behind a trusted HTTPS proxy, run as a user without administrator rights that alone can read the database, and back up with SQLite's own backup method. Outside this computer it only runs with `GYM_ENV=production`: development refuses any address that is not loopback. `init-db` builds the database under a temporary name and gives it its real name once complete, which needs a file system with hard links (not exFAT). If it is killed, a file named like `gym.db.init-….db` can remain; it is safe to delete. Whatever receives the console log must keep reading it: if it stalls, the server freezes once the pipe is full. Allow at least 17 seconds for a stop before forcing it (Docker's default is 10). The commands are `init-db`, `create-owner` and running the server.

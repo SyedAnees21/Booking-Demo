@@ -70,11 +70,17 @@ Work on one small feature at a time, in this order. **[Owner]** marks a point wh
 ### Checks
 
 ```bash
-cargo fmt --all -- --check
+cargo +nightly fmt --all -- --check
 cargo clippy --all-targets --all-features --locked -- -D warnings
 cargo test --all-targets --locked
 cargo deny --locked check
 ```
+
+Formatting follows the owner's `rustfmt.toml`, which needs nightly rustfmt. Everything else builds on stable.
+
+The pre-commit hook in `.githooks/` runs the first two on the files on disk. Never bypass it with `--no-verify`.
+
+Before every push, run rustfmt, Clippy and the full tests on exactly what will be pushed. If any of them fails, do not push.
 
 A feature is done only when all four pass. Never get there by weakening a test, a lint, `deny.toml` or a security control. If a check cannot run, say so.
 
@@ -106,7 +112,7 @@ The owner has asked for work to be delegated to the agents below, so no further 
 
 **Order**
 
-1. `backend-dev`, then `frontend-dev`. Run them together only if neither needs the other's files to compile.
+1. Run agents in parallel whenever their tasks share no files, within the limits above. `frontend-dev` can work alongside `backend-dev` once the orchestrator has fixed the template fields and routes in both briefs. Tasks that touch the same files, such as `src/error.rs` or `src/state.rs`, run one after another.
 2. `qa-tester`, once the code compiles.
 3. `security-reviewer` and `pentester`, together, once all checks pass. Nobody edits files while they run.
 
