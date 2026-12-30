@@ -3,4 +3,6 @@
 *.db
 *.db-shm
 *.db-wal
+*.db-journal
 /logs/
+/reports/review/
